@@ -1,0 +1,83 @@
+# Maintainer: RidiConClaudio <356578435+RidiConClaudio@users.noreply.github.com>
+pkgname=tar-installer
+pkgver=1.1.0
+pkgrel=1
+pkgdesc="Graphical (PyQt6) & CLI installer/uninstaller for .tar.gz / .tar.* archives on Linux"
+arch=('any')
+url="https://github.com/RidiConClaudio/tar-installer"
+license=('MIT')
+depends=('python>=3.10' 'python-pyqt6')
+optdepends=(
+  'zstd: extract .tar.zst archives on Python < 3.14'
+  'xdg-utils: open folders in default file manager'
+)
+source=("${pkgname}-${pkgver}.tar.gz::${url}/archive/refs/tags/v${pkgver}.tar.gz")
+sha256sums=('SKIP')
+
+package() {
+  cd "${srcdir}/${pkgname}-${pkgver}"
+  local _mimes="application/x-compressed-tar;application/x-xz-compressed-tar;application/x-bzip2-compressed-tar;application/x-zstd-compressed-tar;application/x-tar;"
+
+  install -dm755 "${pkgdir}/usr/lib/${pkgname}"
+  cp -r tar_installer "${pkgdir}/usr/lib/${pkgname}/tar_installer"
+  find "${pkgdir}/usr/lib/${pkgname}" -name "__pycache__" -type d -exec rm -rf {} +
+
+  install -Dm644 assets/tar-installer.svg "${pkgdir}/usr/share/icons/hicolor/scalable/apps/tar-installer.svg"
+  install -Dm644 LICENSE "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
+
+  install -dm755 "${pkgdir}/usr/bin"
+  cat > "${pkgdir}/usr/bin/tar-installer" <<'EOF'
+#!/usr/bin/env bash
+export PYTHONPATH="/usr/lib/tar-installer${PYTHONPATH:+:$PYTHONPATH}"
+exec python3 -m tar_installer "$@"
+EOF
+  chmod 755 "${pkgdir}/usr/bin/tar-installer"
+
+  install -dm755 "${pkgdir}/usr/share/applications"
+  cat > "${pkgdir}/usr/share/applications/tar-installer.desktop" <<EOF
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=TarInstaller
+GenericName=Archive Installer
+GenericName[it]=Installer di archivi .tar.gz
+Comment=Install and manage applications from .tar.gz / .tar.* archives
+Comment[it]=Installa e gestisci applicazioni da archivi .tar.gz / .tar.*
+Exec=/usr/bin/tar-installer %f
+Icon=tar-installer
+Terminal=false
+Categories=Utility;Archiving;
+MimeType=${_mimes}
+StartupWMClass=tar-installer
+EOF
+
+  install -dm755 "${pkgdir}/usr/share/kio/servicemenus"
+  cat > "${pkgdir}/usr/share/kio/servicemenus/tar-installer.desktop" <<EOF
+[Desktop Entry]
+Type=Service
+MimeType=${_mimes}
+Actions=installTarArchive;
+X-KDE-MaxNumberOfUrls=1
+
+[Desktop Action installTarArchive]
+Name=Install Archive with TarInstaller
+Name[it]=Installa archivio con TarInstaller
+Icon=tar-installer
+Exec=/usr/bin/tar-installer %f
+EOF
+  chmod 755 "${pkgdir}/usr/share/kio/servicemenus/tar-installer.desktop"
+
+  install -dm755 "${pkgdir}/usr/share/nemo/actions"
+  cat > "${pkgdir}/usr/share/nemo/actions/tar-installer.nemo_action" <<EOF
+[Nemo Action]
+Active=true
+Name=Install Archive with TarInstaller
+Name[it]=Installa archivio con TarInstaller
+Comment=Inspect and install this .tar archive with TarInstaller
+Comment[it]=Analizza e installa questo archivio .tar con TarInstaller
+Exec=/usr/bin/tar-installer %F
+Icon-Name=tar-installer
+Selection=s
+Mimetypes=${_mimes}
+EOF
+}

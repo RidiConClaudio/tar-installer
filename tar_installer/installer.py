@@ -8,6 +8,7 @@ import shlex
 import shutil
 import stat
 import subprocess
+import sys
 import tarfile
 from dataclasses import dataclass
 from datetime import datetime
@@ -17,6 +18,7 @@ from typing import Callable
 from .analyzer import (
     analyze_archive,
     normalize_tar_path,
+    open_tar_archive,
     parse_elf_header,
     slugify,
 )
@@ -126,8 +128,10 @@ def _force_rmtree(path: Path) -> None:
     if path.exists() or path.is_symlink():
         if path.is_symlink() or path.is_file():
             path.unlink(missing_ok=True)
-        else:
+        elif sys.version_info >= (3, 12):
             shutil.rmtree(path, onexc=_on_exc)
+        else:
+            shutil.rmtree(path, onerror=_on_exc)
 
 
 def _dir_size(path: Path) -> int:
@@ -245,7 +249,7 @@ def safe_extract_archive(
     deferred_links: list[tuple[str, str, bool]] = []  # (rel_dest, linkname, is_symlink)
     extracted_count = 0
 
-    with tarfile.open(archive_path, "r:*") as tf:
+    with open_tar_archive(archive_path) as tf:
         while True:
             member = tf.next()
             if member is None:
@@ -404,13 +408,15 @@ def refresh_desktop_caches(paths: TarInstallerPaths) -> None:
             stderr=subprocess.DEVNULL,
             check=False,
         )
-    if shutil.which("kbuildsycoca6"):
-        subprocess.run(
-            ["kbuildsycoca6"],
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            check=False,
-        )
+    for sycoca in ("kbuildsycoca6", "kbuildsycoca5"):
+        if shutil.which(sycoca):
+            subprocess.run(
+                [sycoca],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                check=False,
+            )
+            break
 
 
 def install_archive(
@@ -684,17 +690,68 @@ def stage_archive(
     return dest_dir
 
 
+def detect_distro_lib_search_hint() -> str:
+    """Return a distro-appropriate package search command for missing shared libraries."""
+    os_release = Path("/etc/os-release")
+    ids: set[str] = set()
+    if os_release.is_file():
+        try:
+            for line in os_release.read_text(encoding="utf-8", errors="ignore").splitlines():
+                if line.startswith(("ID=", "ID_LIKE=")):
+                    val = line.split("=", 1)[1].strip().strip('"').strip("'")
+                    ids.update(tok.lower() for tok in val.split())
+        except OSError:
+            pass
+
+    if ids & {"arch", "cachyos", "manjaro", "endeavouros", "garuda", "artix"}:
+        return "pacman -F <library_name>"
+    if ids & {"debian", "ubuntu", "linuxmint", "pop", "elementary", "zorin", "kali", "mx"}:
+        return "apt-file search <library_name>"
+    if ids & {"fedora", "rhel", "centos", "rocky", "almalinux", "nobara", "bazzite"}:
+        return "dnf provides '*/<library_name>'"
+    if ids & {"opensuse", "opensuse-tumbleweed", "opensuse-leap", "suse"}:
+        return "zypper wp <library_name>"
+    if "alpine" in ids:
+        return "apk search -v <library_name>"
+    if "nixos" in ids:
+        return "nix-locate <library_name>"
+    return "your distro package manager"
+
+
+def _spawn_in_terminal(workdir: Path, shell_cmd: str) -> bool:
+    """Launch an interactive bash command inside the first available Linux terminal emulator."""
+    wd = str(workdir)
+    candidates: list[tuple[str, list[str]]] = [
+        ("konsole", ["konsole", "--workdir", wd, "-e", "bash", "-c", shell_cmd]),
+        ("ptyxis", ["ptyxis", "--working-directory", wd, "--", "bash", "-c", shell_cmd]),
+        ("kgx", ["kgx", "--working-directory", wd, "-e", "bash", "-c", shell_cmd]),
+        ("gnome-terminal", ["gnome-terminal", "--working-directory", wd, "--", "bash", "-c", shell_cmd]),
+        ("xfce4-terminal", ["xfce4-terminal", "--working-directory", wd, "-x", "bash", "-c", shell_cmd]),
+        ("mate-terminal", ["mate-terminal", "--working-directory", wd, "-x", "bash", "-c", shell_cmd]),
+        ("tilix", ["tilix", "--working-directory", wd, "-e", f"bash -c {shlex.quote(shell_cmd)}"]),
+        ("kitty", ["kitty", "--directory", wd, "bash", "-c", shell_cmd]),
+        ("alacritty", ["alacritty", "--working-directory", wd, "-e", "bash", "-c", shell_cmd]),
+        ("foot", ["foot", "-D", wd, "bash", "-c", shell_cmd]),
+        ("wezterm", ["wezterm", "start", "--cwd", wd, "--", "bash", "-c", shell_cmd]),
+        ("ghostty", ["ghostty", f"--working-directory={wd}", "-e", "bash", "-c", shell_cmd]),
+        ("x-terminal-emulator", ["x-terminal-emulator", "-e", "bash", "-c", f"cd {shlex.quote(wd)} && {shell_cmd}"]),
+        ("xterm", ["xterm", "-e", f"cd {shlex.quote(wd)} && {shell_cmd}"]),
+    ]
+    for binary, argv in candidates:
+        if shutil.which(binary):
+            subprocess.Popen(argv, cwd=wd, start_new_session=True)
+            return True
+    return False
+
+
 def launch_installed_app(app: InstalledApp) -> None:
-    """Avvia un'applicazione installata in un processo staccato."""
+    """Launch an installed application in a detached process."""
     exe = Path(app.executable_path)
     if not exe.is_file():
         raise FileNotFoundError(tr("err.exec_not_found", path=exe))
     if app.terminal:
-        if shutil.which("konsole"):
-            subprocess.Popen(
-                ["konsole", "--hold", "--workdir", str(exe.parent), "-e", str(exe)],
-                start_new_session=True,
-            )
+        cmd = f"{shlex.quote(str(exe))}; echo ''; read -rp 'Press Enter to close...' _"
+        if _spawn_in_terminal(exe.parent, cmd):
             return
     subprocess.Popen(
         [str(exe)],
@@ -707,14 +764,14 @@ def launch_installed_app(app: InstalledApp) -> None:
 
 def open_in_file_manager(path: str | Path) -> None:
     target = str(Path(path).expanduser())
-    if shutil.which("dolphin"):
-        subprocess.Popen(["dolphin", target], start_new_session=True)
-    elif shutil.which("xdg-open"):
-        subprocess.Popen(["xdg-open", target], start_new_session=True)
+    for fm in ("xdg-open", "dolphin", "nautilus", "nemo", "thunar", "caja", "pcmanfm"):
+        if shutil.which(fm):
+            subprocess.Popen([fm, target], start_new_session=True)
+            return
 
 
 def launch_install_script_in_terminal(staged_dir: Path, script_rel_path: str, has_install_flag: bool) -> None:
-    """Apre Konsole nella cartella estratta mostrando i comandi suggeriti per install.sh."""
+    """Open the user's terminal emulator in the extracted folder with suggested script instructions."""
     script_path = (staged_dir / script_rel_path).resolve()
     try:
         os.chmod(script_path, script_path.stat().st_mode | 0o755)
@@ -727,15 +784,5 @@ def launch_install_script_in_terminal(staged_dir: Path, script_rel_path: str, ha
     h3 = shlex.quote(tr("konsole.suggested", cmd=suggested_cmd))
     h4 = shlex.quote(tr("konsole.hint", quoted=shlex.quote(script_rel_path)))
     banner = f"echo {h1}; echo {h2}; echo {h3}; echo {h4}; echo ''; exec bash"
-    if shutil.which("konsole"):
-        subprocess.Popen(
-            ["konsole", "--workdir", str(staged_dir), "-e", "bash", "-c", banner],
-            start_new_session=True,
-        )
-    elif shutil.which("xterm"):
-        subprocess.Popen(
-            ["xterm", "-e", f"cd {shlex.quote(str(staged_dir))} && {banner}"],
-            start_new_session=True,
-        )
-    else:
+    if not _spawn_in_terminal(staged_dir, banner):
         open_in_file_manager(staged_dir)

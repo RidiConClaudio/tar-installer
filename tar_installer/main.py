@@ -47,6 +47,11 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--list", action="store_true", help=tr("cli.help.list"))
     parser.add_argument("--uninstall", metavar="APP_ID", help=tr("cli.help.uninstall"))
     parser.add_argument(
+        "--setup-desktop",
+        action="store_true",
+        help="Install desktop menu entry and file manager context menus (Dolphin, Nemo, Nautilus, Caja).",
+    )
+    parser.add_argument(
         "--lang",
         choices=SUPPORTED_LANGUAGES,
         help=tr("cli.help.lang"),
@@ -168,6 +173,14 @@ def main(argv: list[str] | None = None) -> int:
             return _cmd_list()
         if args.uninstall:
             return _cmd_uninstall(args.uninstall)
+        if args.setup_desktop:
+            from .desktop_integration import install_desktop_integration
+
+            created = install_desktop_integration()
+            print("Desktop integration installed:")
+            for p in created:
+                print(f"  - {p}")
+            return 0
     except Exception as exc:
         print(tr("cli.error", error=exc), file=sys.stderr)
         return 1

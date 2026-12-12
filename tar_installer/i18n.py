@@ -88,7 +88,7 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "gui.tab.installed_count": "Installed Apps ({count})",
         "gui.drop_hint": "Drag and drop a .tar.gz / .tar.xz / .tar.bz2 / .tar.zst file here, or click \"Browse...\"",
         "gui.btn.browse": "Browse...",
-        "gui.btn.open_script": "Open {script} in Konsole",
+        "gui.btn.open_script": "Open {script} in Terminal",
         "gui.tip.open_script": "Extracts the archive and opens a terminal so you can inspect or run the bundled install script.",
         "gui.btn.extract_source": "Extract Sources...",
         "gui.subtab.config": "Configuration",
@@ -167,13 +167,13 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "gui.dlg.install_ok_missing_libs": (
             "<br><span style='color:#d97706'><b>Warning — missing system libraries (ldd):</b></span><br>"
             "{libs}<br>"
-            "<i>On Arch/CachyOS you can search packages with: <code>pacman -F &lt;library_name&gt;</code></i>"
+            "<i>Search which package provides them using: <code>{hint}</code></i>"
         ),
         "gui.dlg.install_ok_warnings": "<br><b>Warnings:</b><br>{warnings}",
         "gui.btn.launch_now": "Launch Now",
         "gui.dlg.launch_err": "Unable to launch {name}:\n{error}",
-        "gui.dlg.script_incompat_body": "{msg}\n\nDo you really want to extract this archive and open Konsole for its install script?",
-        "gui.status.staged_konsole": "Archive extracted to {path} and opened in Konsole.",
+        "gui.dlg.script_incompat_body": "{msg}\n\nDo you really want to extract this archive and open a terminal for its install script?",
+        "gui.status.staged_konsole": "Archive extracted to {path} and opened in terminal.",
         "gui.dlg.extract_err": "Error during extraction:\n{error}",
         "gui.dlg.pick_source_dest": "Choose destination folder for source files",
         "gui.dlg.sources_ok_title": "Sources Extracted",
@@ -312,7 +312,7 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "gui.tab.installed_count": "App installate ({count})",
         "gui.drop_hint": "Trascina qui un file .tar.gz / .tar.xz / .tar.bz2 / .tar.zst oppure clicca \"Sfoglia...\"",
         "gui.btn.browse": "Sfoglia...",
-        "gui.btn.open_script": "Apri {script} in Konsole",
+        "gui.btn.open_script": "Apri {script} nel terminale",
         "gui.tip.open_script": "Estrae l'archivio e apre il terminale per controllare/avviare lo script di installazione originale.",
         "gui.btn.extract_source": "Estrai sorgenti...",
         "gui.subtab.config": "Configurazione",
@@ -327,7 +327,7 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "gui.label.category": "Categoria menu:",
         "gui.label.comment": "Descrizione:",
         "gui.placeholder.comment": "Descrizione breve (opzionale)",
-        "gui.chk.menu": "Aggiungi al menu applicazioni di KDE",
+        "gui.chk.menu": "Aggiungi al menu applicazioni",
         "gui.chk.bin": "Crea comando da terminale in ~/.local/bin:",
         "gui.chk.desktop": "Crea collegamento sulla Scrivania",
         "gui.chk.terminal": "Esegui nel terminale (per app CLI / senza interfaccia grafica)",
@@ -391,13 +391,13 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "gui.dlg.install_ok_missing_libs": (
             "<br><span style='color:#d97706'><b>Attenzione — librerie di sistema mancanti (ldd):</b></span><br>"
             "{libs}<br>"
-            "<i>Su CachyOS/Arch puoi cercare i pacchetti con: <code>pacman -F &lt;nome_libreria&gt;</code></i>"
+            "<i>Cerca il pacchetto che le fornisce con: <code>{hint}</code></i>"
         ),
         "gui.dlg.install_ok_warnings": "<br><b>Avvisi:</b><br>{warnings}",
         "gui.btn.launch_now": "Avvia ora",
         "gui.dlg.launch_err": "Impossibile avviare {name}:\n{error}",
-        "gui.dlg.script_incompat_body": "{msg}\n\nVuoi davvero estrarre questo archivio e aprire Konsole per lo script di installazione?",
-        "gui.status.staged_konsole": "Archivio estratto in {path} e aperto in Konsole.",
+        "gui.dlg.script_incompat_body": "{msg}\n\nVuoi davvero estrarre questo archivio e aprire il terminale per lo script di installazione?",
+        "gui.status.staged_konsole": "Archivio estratto in {path} e aperto nel terminale.",
         "gui.dlg.extract_err": "Errore durante l'estrazione:\n{error}",
         "gui.dlg.pick_source_dest": "Scegli cartella di destinazione per i sorgenti",
         "gui.dlg.sources_ok_title": "Sorgenti estratti",

@@ -7,7 +7,10 @@ from pathlib import Path
 
 from PyQt6.QtCore import QByteArray, QSize, Qt, QThread, pyqtSignal
 from PyQt6.QtGui import QDragEnterEvent, QDropEvent, QFont, QIcon, QPainter, QPixmap
-from PyQt6.QtSvg import QSvgRenderer
+try:
+    from PyQt6.QtSvg import QSvgRenderer
+except ImportError:  # Optional on Debian/Ubuntu when python3-pyqt6.qtsvg is not installed
+    QSvgRenderer = None
 from PyQt6.QtWidgets import (
     QApplication,
     QCheckBox,
@@ -49,6 +52,7 @@ from .i18n import get_language, set_language, tr
 from .installer import (
     AppRegistry,
     TarInstallerPaths,
+    detect_distro_lib_search_hint,
     format_bytes,
     install_archive,
     launch_install_script_in_terminal,
@@ -83,7 +87,7 @@ CATEGORY_IDS: tuple[str, ...] = (
 
 def pixmap_from_icon_bytes(data: bytes, ext: str, size: int = 56) -> QPixmap:
     """Render an SVG or raster icon into a sharp QPixmap."""
-    if ext.lower() == ".svg":
+    if ext.lower() == ".svg" and QSvgRenderer is not None:
         renderer = QSvgRenderer(QByteArray(data))
         if renderer.isValid():
             pm = QPixmap(size, size)
@@ -117,8 +121,10 @@ def pixmap_from_file(path_str: str | None, size: int = 36) -> QPixmap:
 
 def load_app_icon() -> QIcon:
     candidates = [
+        Path(__file__).resolve().parent / "data" / "tar-installer.svg",
         Path(__file__).resolve().parent.parent / "assets" / "tar-installer.svg",
         Path.home() / ".local" / "share" / "icons" / "hicolor" / "scalable" / "apps" / "tar-installer.svg",
+        Path("/usr/share/icons/hicolor/scalable/apps/tar-installer.svg"),
     ]
     for p in candidates:
         if p.is_file():
@@ -1061,7 +1067,8 @@ class TarInstallerWindow(QMainWindow):
 
         if result.missing_libraries:
             libs_html = "<br>".join(f"• <code>{lib}</code>" for lib in result.missing_libraries)
-            lines.append(tr("gui.dlg.install_ok_missing_libs", libs=libs_html))
+            hint_cmd = detect_distro_lib_search_hint().replace("<", "&lt;").replace(">", "&gt;")
+            lines.append(tr("gui.dlg.install_ok_missing_libs", libs=libs_html, hint=hint_cmd))
         if result.warnings:
             warn_html = "<br>".join(f"• {w}" for w in result.warnings)
             lines.append(tr("gui.dlg.install_ok_warnings", warnings=warn_html))

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import os
+import shutil
 import struct
 import subprocess
 import sys
@@ -11,6 +12,7 @@ import tarfile
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
@@ -38,7 +40,18 @@ def make_fake_elf(machine: int = 62, bits: int = 64, e_type: int = 3) -> bytes:
 
 
 def make_tar(path: Path, entries: list[tuple[str, bytes | None, int, str | None]], mode: str = "w:gz") -> Path:
-    """Crea un archivio tar. entries: (name, content_or_None, unix_mode, symlink_target_or_None)."""
+    """Create a tar archive (supports w:zst on Python < 3.14 via system zstd CLI)."""
+    native_zst = "zst" in getattr(tarfile.TarFile, "OPEN_METH", {})
+    if mode == "w:zst" and not native_zst:
+        raw_tar = path.with_suffix(".tmp.tar")
+        make_tar(raw_tar, entries, mode="w:")
+        zstd_bin = shutil.which("zstd")
+        if not zstd_bin:
+            raise RuntimeError("zstd binary required to create .tar.zst on Python < 3.14")
+        subprocess.run([zstd_bin, "-q", "-f", str(raw_tar), "-o", str(path)], check=True)
+        raw_tar.unlink(missing_ok=True)
+        return path
+
     with tarfile.open(path, mode) as tf:
         for name, content, unix_mode, link_target in entries:
             info = tarfile.TarInfo(name=name)
@@ -302,6 +315,34 @@ class TestTarInstaller(unittest.TestCase):
         self.assertIsNone(res.installed_app.bin_symlink)
         self.assertIn("original", existing_cmd.read_text(encoding="utf-8"))
         self.assertTrue(len(res.warnings) >= 1)
+
+    def test_zstd_cli_fallback_on_older_python(self) -> None:
+        if not shutil.which("zstd"):
+            self.skipTest("zstd CLI not installed")
+        script = b"#!/usr/bin/env bash\necho 'ZSTD_FALLBACK_OK'\n"
+        archive = make_tar(
+            self.root / "ztool-1.0.tar.zst",
+            [("ztool-1.0/ztool", script, 0o755, None)],
+            mode="w:zst",
+        )
+        # Simulate Python < 3.14 where 'zst' is absent from tarfile.TarFile.OPEN_METH
+        fake_meth = {k: v for k, v in tarfile.TarFile.OPEN_METH.items() if k != "zst"}
+        with mock.patch.object(tarfile.TarFile, "OPEN_METH", fake_meth):
+            analysis = analyze_archive(archive, host_arch="x86_64")
+            self.assertEqual(analysis.recommended_executable, "ztool")
+            opts = InstallOptions(
+                archive_path=str(archive),
+                app_name="ZTool",
+                app_id="ztool",
+                version="1.0",
+                comment="",
+                executable_rel_path="ztool",
+                create_bin_symlink=True,
+                bin_command_name="ztool",
+            )
+            res = install_archive(opts, analysis=analysis, paths=self.paths, refresh_caches=False)
+            out = subprocess.check_output([res.installed_app.bin_symlink], text=True).strip()
+            self.assertEqual(out, "ZSTD_FALLBACK_OK")
 
     def test_i18n_en_and_it(self) -> None:
         arm_tar = self._make_arm64_bundle()

@@ -8,7 +8,11 @@ import re
 import shlex
 import struct
 import tarfile
+from contextlib import contextmanager
 from pathlib import Path
+import shutil
+import subprocess
+from typing import Iterator
 
 from .i18n import get_language, tr
 from .models import (
@@ -272,6 +276,65 @@ def format_arch_name(arch: str) -> str:
     key = f"arch.{arch}"
     translated = tr(key)
     return arch if translated == key else translated
+
+
+ZSTD_MAGIC = b"\x28\xb5\x2f\xfd"
+
+
+def is_zstd_archive(path: Path) -> bool:
+    name = path.name.lower()
+    if name.endswith((".tar.zst", ".tzst")):
+        return True
+    try:
+        with open(path, "rb") as f:
+            return f.read(4) == ZSTD_MAGIC
+    except OSError:
+        return False
+
+
+@contextmanager
+def open_tar_archive(path: str | Path) -> Iterator[tarfile.TarFile]:
+    """Open any tar archive (.gz, .xz, .bz2, .zst, .tar), working on Python 3.10+."""
+    archive_path = Path(path)
+    native_zst = "zst" in getattr(tarfile.TarFile, "OPEN_METH", {})
+    if is_zstd_archive(archive_path) and not native_zst:
+        # Fallback 1: python-zstandard if installed
+        try:
+            import zstandard  # type: ignore
+
+            with open(archive_path, "rb") as fh:
+                dctx = zstandard.ZstdDecompressor()
+                with dctx.stream_reader(fh) as reader:
+                    with tarfile.open(fileobj=reader, mode="r|") as tf:
+                        yield tf
+                        return
+        except ImportError:
+            pass
+
+        # Fallback 2: system zstd CLI streaming into tarfile
+        zstd_bin = shutil.which("zstd") or shutil.which("unzstd")
+        if zstd_bin:
+            proc = subprocess.Popen(
+                [zstd_bin, "-dc", str(archive_path)],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+            )
+            try:
+                assert proc.stdout is not None
+                with tarfile.open(fileobj=proc.stdout, mode="r|") as tf:
+                    yield tf
+            finally:
+                if proc.stdout:
+                    proc.stdout.close()
+                proc.wait(timeout=5)
+            return
+
+        raise ValueError(
+            f"Cannot open zstd archive '{archive_path.name}': install 'zstd' or use Python 3.14+."
+        )
+
+    with tarfile.open(archive_path, "r:*") as tf:
+        yield tf
 
 
 def is_supported_archive(path: str | Path) -> bool:
@@ -549,7 +612,7 @@ def analyze_archive(archive_path: str | Path, host_arch: str | None = None) -> A
     unsafe_count = 0
 
     try:
-        with tarfile.open(path, "r:*") as tf:
+        with open_tar_archive(path) as tf:
             while True:
                 member = tf.next()
                 if member is None:
