@@ -285,8 +285,8 @@ class TarInstallerWindow(QMainWindow):
 
         self.setWindowTitle(f"{APP_NAME} v{__version__}")
         self.setWindowIcon(load_app_icon())
-        self.resize(860, 680)
-        self.setMinimumSize(720, 560)
+        self.resize(880, 720)
+        self.setMinimumSize(740, 620)
         self.setAcceptDrops(True)
 
         self._build_ui()

@@ -2,6 +2,17 @@
 
 Installer grafico (PyQt6) e da terminale per archivi `.tar.gz`, `.tgz`, `.tar.xz`, `.tar.bz2`, `.tar.zst` e `.tar` su Linux, con integrazione nativa per **KDE Plasma** e **Dolphin**.
 
+## Screenshot
+
+### Installazione di un archivio compatibile (`x86_64`)
+![Schermata principale di TarInstaller con archivio compatibile](assets/screenshots/install-compatible.png)
+
+### Rilevamento automatico di architettura incompatibile (`ARM64` su `x86_64`) e script `install.sh`
+![Avviso architettura incompatibile e rilevamento install.sh](assets/screenshots/install-arch-warning.png)
+
+### Gestione e disinstallazione delle app installate
+![Scheda App installate con avvio, cartella e disinstallazione](assets/screenshots/installed-apps.png)
+
 ## Funzionalità principali
 
 - **Controllo automatico architettura CPU**: analizza gli header ELF dei binari dentro l'archivio in un unico passaggio streaming (senza estrarlo) e segnala immediatamente incompatibilità (es. archivi `ARM64 / aarch64` su PC `x86_64`).
