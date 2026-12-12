@@ -10,6 +10,7 @@ import struct
 import tarfile
 from pathlib import Path
 
+from .i18n import get_language, tr
 from .models import (
     ArchCompatibility,
     ArchiveAnalysis,
@@ -268,7 +269,9 @@ def get_host_arch() -> str:
 
 
 def format_arch_name(arch: str) -> str:
-    return ARCH_FRIENDLY_NAMES.get(arch, arch)
+    key = f"arch.{arch}"
+    translated = tr(key)
+    return arch if translated == key else translated
 
 
 def is_supported_archive(path: str | Path) -> bool:
@@ -359,6 +362,9 @@ def parse_desktop_file(content: str, archive_path: str) -> DesktopMetadata:
     """Estrae i campi chiave dalla sezione [Desktop Entry] di un file .desktop."""
     meta = DesktopMetadata(archive_path=archive_path)
     in_entry = False
+    lang = get_language()
+    loc_name_key = f"Name[{lang}]"
+    loc_comment_key = f"Comment[{lang}]"
     for raw_line in content.splitlines():
         line = raw_line.strip()
         if not line or line.startswith("#"):
@@ -371,14 +377,13 @@ def parse_desktop_file(content: str, archive_path: str) -> DesktopMetadata:
         key, val = line.split("=", 1)
         key = key.strip()
         val = val.strip()
-        # Preferiamo le chiavi base (o italiane [it] per Name/Comment se presenti)
         if key == "Name" and not meta.name:
             meta.name = val
-        elif key == "Name[it]":
+        elif key == loc_name_key:
             meta.name = val
         elif key == "Comment" and not meta.comment:
             meta.comment = val
-        elif key == "Comment[it]":
+        elif key == loc_comment_key:
             meta.comment = val
         elif key == "Categories":
             meta.categories = [c.strip() for c in val.split(";") if c.strip()]
@@ -446,7 +451,7 @@ def infer_name_and_version(source_label: str) -> tuple[str, str | None]:
         display_name = " ".join(part.capitalize() for part in re.split(r"[-_]+", cleaned) if part)
     else:
         display_name = re.sub(r"[-_]+", " ", cleaned).strip()
-    return display_name or "Applicazione", version
+    return display_name or tr("default.app_name"), version
 
 
 def pick_category(desktop_meta: DesktopMetadata | None) -> str:
@@ -470,39 +475,31 @@ def evaluate_arch_compatibility(
     unique_arches = sorted(set(detected_arches))
     if not unique_arches:
         if is_source:
-            return (
-                ArchCompatibility.ARCH_INDEPENDENT,
-                "Archivio di codice sorgente (nessun binario precompilato).",
-            )
+            return ArchCompatibility.ARCH_INDEPENDENT, tr("arch.source")
         if has_scripts:
             return (
                 ArchCompatibility.ARCH_INDEPENDENT,
-                f"Indipendente dall'architettura (script eseguibili, compatibile con {host_arch}).",
+                tr("arch.script", host_arch=host_arch),
             )
-        return (
-            ArchCompatibility.UNKNOWN,
-            "Nessun binario ELF rilevato nell'archivio.",
-        )
+        return ArchCompatibility.UNKNOWN, tr("arch.unknown")
 
     if host_arch in unique_arches:
         return (
             ArchCompatibility.COMPATIBLE,
-            f"Compatibile con questo sistema ({format_arch_name(host_arch)}).",
+            tr("arch.compatible", host_arch_name=format_arch_name(host_arch)),
         )
 
     if host_arch == "x86_64" and "x86" in unique_arches:
-        return (
-            ArchCompatibility.COMPATIBLE_32BIT,
-            "Binario 32-bit (x86) su PC x86_64: eseguibile se sono presenti le librerie multilib (lib32).",
-        )
+        return ArchCompatibility.COMPATIBLE_32BIT, tr("arch.compatible_32bit")
 
     arches_str = ", ".join(format_arch_name(a) for a in unique_arches)
     return (
         ArchCompatibility.INCOMPATIBLE,
-        (
-            f"ARCHITETTURA INCOMPATIBILE: questo archivio contiene binari per {arches_str}, "
-            f"ma questo PC usa {format_arch_name(host_arch)}. "
-            f"I programmi non si avvieranno: scarica la versione per {host_arch} (amd64)."
+        tr(
+            "arch.incompatible",
+            arches=arches_str,
+            host_arch_name=format_arch_name(host_arch),
+            host_arch=host_arch,
         ),
     )
 
@@ -532,7 +529,7 @@ def analyze_archive(archive_path: str | Path, host_arch: str | None = None) -> A
     """Analizza un archivio tar.* in un singolo passaggio streaming sicuro."""
     path = Path(archive_path).expanduser().resolve()
     if not path.is_file():
-        raise FileNotFoundError(f"Archivio non trovato: {path}")
+        raise FileNotFoundError(tr("err.archive_not_found", path=path))
 
     resolved_host_arch = normalize_arch(host_arch) if host_arch else get_host_arch()
     archive_size = path.stat().st_size
@@ -570,7 +567,7 @@ def analyze_archive(archive_path: str | Path, host_arch: str | None = None) -> A
                     continue
 
                 if member.isdev() or member.isfifo():
-                    warnings.append(f"Ignorato file speciale non supportato: {cleaned}")
+                    warnings.append(tr("warn.special_file", path=cleaned))
                     continue
 
                 if not (member.isfile() or member.issym() or member.islnk()):
@@ -640,12 +637,10 @@ def analyze_archive(archive_path: str | Path, host_arch: str | None = None) -> A
                 finally:
                     extracted.close()
     except (tarfile.TarError, OSError, EOFError) as exc:
-        raise ValueError(f"Impossibile leggere l'archivio '{path.name}': {exc}") from exc
+        raise ValueError(tr("err.archive_unreadable", name=path.name, error=exc)) from exc
 
     if unsafe_count:
-        warnings.append(
-            f"Rilevati {unsafe_count} percorsi non sicuri nell'archivio (verranno ignorati durante l'estrazione)."
-        )
+        warnings.append(tr("warn.unsafe_paths", count=unsafe_count))
 
     # Determina se esiste una singola cartella radice comune
     common_root = _detect_common_root(raw_entries)
@@ -811,14 +806,9 @@ def analyze_archive(archive_path: str | Path, host_arch: str | None = None) -> A
         warnings.insert(0, arch_msg)
 
     if package_kind == PackageKind.SOURCE_CODE:
-        warnings.append(
-            "Archivio identificato come codice sorgente: per usarlo occorre compilarlo "
-            f"(file rilevati: {', '.join(source_indicators[:5])})."
-        )
+        warnings.append(tr("warn.source_code", files=", ".join(source_indicators[:5])))
     elif not executables:
-        warnings.append(
-            "Nessun file eseguibile rilevato automaticamente nell'archivio."
-        )
+        warnings.append(tr("warn.no_exec"))
 
     return ArchiveAnalysis(
         archive_path=str(path),

@@ -20,6 +20,7 @@ from .analyzer import (
     parse_elf_header,
     slugify,
 )
+from .i18n import tr
 from .models import (
     ArchCompatibility,
     ArchiveAnalysis,
@@ -252,7 +253,7 @@ def safe_extract_archive(
 
             cleaned, is_unsafe = normalize_tar_path(member.name)
             if is_unsafe or cleaned is None:
-                warnings.append(f"Percorso non sicuro bloccato: {member.name}")
+                warnings.append(tr("warn.unsafe_blocked", path=member.name))
                 continue
             if not cleaned:
                 continue
@@ -263,11 +264,11 @@ def safe_extract_archive(
 
             target = dest_resolved / rel
             if not _is_within_dest(target):
-                warnings.append(f"Percorso fuori destinazione bloccato: {member.name}")
+                warnings.append(tr("warn.outside_blocked", path=member.name))
                 continue
 
             if member.isdev() or member.isfifo():
-                warnings.append(f"File speciale ignorato: {rel}")
+                warnings.append(tr("warn.special_file", path=rel))
                 continue
 
             if member.isdir():
@@ -286,7 +287,7 @@ def safe_extract_archive(
             if member.islnk():
                 link_clean, link_unsafe = normalize_tar_path(member.linkname)
                 if link_unsafe or not link_clean:
-                    warnings.append(f"Hardlink non sicuro bloccato: {rel} -> {member.linkname}")
+                    warnings.append(tr("warn.hardlink_unsafe", rel=rel, link=member.linkname))
                     continue
                 deferred_links.append((rel, _strip(link_clean), False))
                 continue
@@ -316,9 +317,9 @@ def safe_extract_archive(
             extracted_count += 1
             if progress_cb and extracted_count % 5 == 0:
                 pct = min(82, 10 + int((tf.offset / max(1, archive_size * 2.5)) * 72))
-                progress_cb(pct, f"Estrazione: {rel}")
+                progress_cb(pct, tr("prog.extracting", path=rel))
 
-    # Applica symlink e hardlink verificando che restino confinati in dest_dir
+    # Apply symlinks and hardlinks safely within dest_dir
     for rel, linkname, is_sym in deferred_links:
         target = dest_resolved / rel
         if not _is_within_dest(target):
@@ -326,11 +327,11 @@ def safe_extract_archive(
         target.parent.mkdir(parents=True, exist_ok=True)
         if is_sym:
             if os.path.isabs(linkname):
-                warnings.append(f"Symlink assoluto ignorato per sicurezza: {rel} -> {linkname}")
+                warnings.append(tr("warn.symlink_abs", rel=rel, link=linkname))
                 continue
             resolved_link = (target.parent / linkname).resolve(strict=False)
             if not _is_within_dest(resolved_link):
-                warnings.append(f"Symlink fuori destinazione bloccato: {rel} -> {linkname}")
+                warnings.append(tr("warn.symlink_escape", rel=rel, link=linkname))
                 continue
             if target.is_symlink() or target.exists():
                 target.unlink(missing_ok=True)
@@ -338,14 +339,14 @@ def safe_extract_archive(
         else:
             src_target = dest_resolved / linkname
             if not _is_within_dest(src_target) or not src_target.exists():
-                warnings.append(f"Hardlink non valido ignorato: {rel} -> {linkname}")
+                warnings.append(tr("warn.hardlink_invalid", rel=rel, link=linkname))
                 continue
             if target.is_symlink() or target.exists():
                 target.unlink(missing_ok=True)
             os.link(src_target, target)
 
     if progress_cb:
-        progress_cb(85, f"Estratti {extracted_count} file in {dest_dir}")
+        progress_cb(85, tr("prog.extracted_count", count=extracted_count, dest=dest_dir))
     return warnings
 
 
@@ -425,7 +426,7 @@ def install_archive(
 
     if analysis is None:
         if progress_cb:
-            progress_cb(5, "Analisi dell'archivio...")
+            progress_cb(5, tr("prog.analyzing"))
         analysis = analyze_archive(options.archive_path)
 
     if (
@@ -436,17 +437,16 @@ def install_archive(
 
     app_id = slugify(options.app_id or options.app_name)
     if not app_id:
-        raise ValueError("Identificativo applicazione non valido.")
+        raise ValueError(tr("err.invalid_id"))
 
     existing = registry.get(app_id)
     if existing is not None:
         if not options.overwrite_existing:
             raise FileExistsError(
-                f"Esiste già un'app installata con ID '{app_id}' ({existing.app_name}). "
-                "Abilita la sovrascrittura o scegli un altro nome."
+                tr("err.already_installed", app_id=app_id, name=existing.app_name)
             )
         if progress_cb:
-            progress_cb(8, f"Rimozione versione precedente di {existing.app_name}...")
+            progress_cb(8, tr("prog.removing_old", name=existing.app_name))
         uninstall_app(app_id, paths=paths, refresh_caches=False)
 
     install_dir = paths.apps_dir / app_id
@@ -454,7 +454,7 @@ def install_archive(
         _force_rmtree(install_dir)
 
     if progress_cb:
-        progress_cb(10, "Estrazione sicura dell'archivio...")
+        progress_cb(10, tr("prog.safe_extract"))
 
     warnings = safe_extract_archive(
         archive_path=options.archive_path,
@@ -466,20 +466,18 @@ def install_archive(
     exec_rel = options.executable_rel_path.lstrip("/")
     if not exec_rel:
         _force_rmtree(install_dir)
-        raise ValueError("Nessun eseguibile selezionato per l'installazione.")
+        raise ValueError(tr("err.no_exec_selected"))
 
     executable_path = (install_dir / exec_rel).resolve(strict=False)
     try:
         executable_path.relative_to(install_dir.resolve())
     except ValueError as exc:
         _force_rmtree(install_dir)
-        raise ValueError(f"Percorso eseguibile non valido: {exec_rel}") from exc
+        raise ValueError(tr("err.invalid_exec_path", path=exec_rel)) from exc
 
     if not executable_path.is_file():
         _force_rmtree(install_dir)
-        raise FileNotFoundError(
-            f"L'eseguibile selezionato '{exec_rel}' non è stato trovato dopo l'estrazione."
-        )
+        raise FileNotFoundError(tr("err.exec_not_found_after", path=exec_rel))
 
     # Assicura permesso di esecuzione
     try:
@@ -493,7 +491,7 @@ def install_archive(
     primary_icon: str | None = None
     if analysis.best_icon is not None:
         if progress_cb:
-            progress_cb(88, "Installazione icona...")
+            progress_cb(88, tr("prog.icon"))
         ext = analysis.best_icon.ext
         paths.icons_store_dir.mkdir(parents=True, exist_ok=True)
         stored_icon = paths.icons_store_dir / f"{app_id}{ext}"
@@ -521,7 +519,7 @@ def install_archive(
     bin_symlink_path: str | None = None
     if options.create_bin_symlink:
         if progress_cb:
-            progress_cb(91, "Creazione comando in ~/.local/bin...")
+            progress_cb(91, tr("prog.bin"))
         cmd_name = slugify(options.bin_command_name or app_id)
         paths.bin_dir.mkdir(parents=True, exist_ok=True)
         link_path = paths.bin_dir / cmd_name
@@ -543,16 +541,14 @@ def install_archive(
             os.symlink(executable_path, link_path)
             bin_symlink_path = str(link_path)
         else:
-            warnings.append(
-                f"Comando '{cmd_name}' già esistente in {paths.bin_dir}: symlink saltato per evitare sovrascritture."
-            )
+            warnings.append(tr("warn.bin_exists", cmd=cmd_name, bin_dir=paths.bin_dir))
 
-    # File .desktop nel menu applicazioni
+    # Desktop entry
     desktop_file_path: str | None = None
     desktop_shortcut_path: str | None = None
     if options.create_menu_entry or options.create_desktop_shortcut:
         if progress_cb:
-            progress_cb(94, "Creazione voce nel menu applicazioni...")
+            progress_cb(94, tr("prog.desktop"))
         exec_line = _desktop_exec_quote(str(executable_path))
         if options.exec_args.strip():
             exec_line = f"{exec_line} {options.exec_args.strip()}"
@@ -562,7 +558,7 @@ def install_archive(
             "Version=1.0",
             "Type=Application",
             f"Name={options.app_name}",
-            f"Comment={options.comment or f'Installato da {analysis.archive_name}'}",
+            f"Comment={options.comment or tr('desktop.default_comment', archive=analysis.archive_name)}",
             f"Exec={exec_line}",
             f"Icon={primary_icon or 'application-x-executable'}",
             f"Terminal={'true' if options.terminal else 'false'}",
@@ -594,7 +590,7 @@ def install_archive(
         ArchCompatibility.COMPATIBLE_32BIT,
     ):
         if progress_cb:
-            progress_cb(97, "Controllo librerie di sistema (ldd)...")
+            progress_cb(97, tr("prog.ldd"))
         missing_libs = check_missing_libraries(executable_path)
 
     installed_app = InstalledApp(
@@ -623,7 +619,7 @@ def install_archive(
         refresh_desktop_caches(paths)
 
     if progress_cb:
-        progress_cb(100, "Installazione completata!")
+        progress_cb(100, tr("prog.done"))
 
     return InstallResult(
         installed_app=installed_app,
@@ -642,7 +638,7 @@ def uninstall_app(
     registry = AppRegistry(paths.registry_file)
     app = registry.get(app_id)
     if app is None:
-        raise KeyError(f"Applicazione '{app_id}' non trovata nel registro.")
+        raise KeyError(tr("err.app_not_registered", app_id=app_id))
 
     # Rimuovi file registrati
     for file_path_str in [app.desktop_file, app.desktop_shortcut, app.bin_symlink, *app.icon_paths]:
@@ -692,7 +688,7 @@ def launch_installed_app(app: InstalledApp) -> None:
     """Avvia un'applicazione installata in un processo staccato."""
     exe = Path(app.executable_path)
     if not exe.is_file():
-        raise FileNotFoundError(f"Eseguibile non trovato: {exe}")
+        raise FileNotFoundError(tr("err.exec_not_found", path=exe))
     if app.terminal:
         if shutil.which("konsole"):
             subprocess.Popen(
@@ -726,13 +722,11 @@ def launch_install_script_in_terminal(staged_dir: Path, script_rel_path: str, ha
         pass
 
     suggested_cmd = f"./{script_rel_path} --install" if has_install_flag else f"./{script_rel_path}"
-    banner = (
-        f"echo '=== TarInstaller: cartella estratta in {staged_dir} ==='; "
-        f"echo 'Script rilevato: {script_rel_path}'; "
-        f"echo 'Comando suggerito: {suggested_cmd}'; "
-        f"echo 'Controlla lo script prima di eseguirlo (es: less {shlex.quote(script_rel_path)}).'; "
-        "echo ''; exec bash"
-    )
+    h1 = shlex.quote(tr("konsole.header", dir=staged_dir))
+    h2 = shlex.quote(tr("konsole.script", script=script_rel_path))
+    h3 = shlex.quote(tr("konsole.suggested", cmd=suggested_cmd))
+    h4 = shlex.quote(tr("konsole.hint", quoted=shlex.quote(script_rel_path)))
+    banner = f"echo {h1}; echo {h2}; echo {h3}; echo {h4}; echo ''; exec bash"
     if shutil.which("konsole"):
         subprocess.Popen(
             ["konsole", "--workdir", str(staged_dir), "-e", "bash", "-c", banner],

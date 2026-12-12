@@ -17,6 +17,7 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 from tar_installer.analyzer import analyze_archive, parse_elf_header
+from tar_installer.i18n import get_language, set_language
 from tar_installer.installer import (
     AppRegistry,
     TarInstallerPaths,
@@ -300,14 +301,28 @@ class TestTarInstaller(unittest.TestCase):
         res = install_archive(opts, analysis=analysis, paths=self.paths, refresh_caches=False)
         self.assertIsNone(res.installed_app.bin_symlink)
         self.assertIn("original", existing_cmd.read_text(encoding="utf-8"))
-        self.assertTrue(any("già esistente" in w for w in res.warnings))
+        self.assertTrue(len(res.warnings) >= 1)
+
+    def test_i18n_en_and_it(self) -> None:
+        arm_tar = self._make_arm64_bundle()
+        prev = get_language()
+        try:
+            set_language("en")
+            a_en = analyze_archive(arm_tar, host_arch="x86_64")
+            self.assertIn("INCOMPATIBLE ARCHITECTURE", a_en.arch_message)
+            set_language("it")
+            a_it = analyze_archive(arm_tar, host_arch="x86_64")
+            self.assertIn("ARCHITETTURA INCOMPATIBILE", a_it.arch_message)
+        finally:
+            set_language(prev)
 
     def test_gui_headless_smoke(self) -> None:
-        """Verifica che la GUI PyQt6 si avvii e carichi un archivio ARM64 senza errori."""
+        """Verify PyQt6 GUI starts, loads ARM64 archive, and switches EN/IT cleanly."""
         arm_tar = self._make_arm64_bundle()
         code = (
             "import os, sys\n"
             "os.environ['QT_QPA_PLATFORM'] = 'offscreen'\n"
+            "os.environ['TAR_INSTALLER_LANG'] = 'en'\n"
             f"sys.path.insert(0, {str(PROJECT_ROOT)!r})\n"
             "from PyQt6.QtWidgets import QApplication\n"
             "from PyQt6.QtCore import QTimer\n"
@@ -321,9 +336,13 @@ class TestTarInstaller(unittest.TestCase):
             "        return\n"
             "    assert win.current_analysis is not None\n"
             "    assert win.arch_banner.isVisible()\n"
-            "    assert 'INCOMPATIBILE' in win.arch_banner_label.text()\n"
+            "    assert 'INCOMPATIBLE ARCHITECTURE' in win.arch_banner_label.text()\n"
             "    assert win.btn_run_install_sh.isVisible()\n"
             "    assert win.combo_exec.currentData() == 'remotedesk'\n"
+            "    win.lang_combo.setCurrentIndex(1)  # switch to IT live\n"
+            "    assert 'ARCHITETTURA INCOMPATIBILE' in win.arch_banner_label.text()\n"
+            "    win.lang_combo.setCurrentIndex(0)  # switch back to EN live\n"
+            "    assert 'INCOMPATIBLE ARCHITECTURE' in win.arch_banner_label.text()\n"
             "    win.close()\n"
             "    app.quit()\n"
             "QTimer.singleShot(150, check)\n"

@@ -11,19 +11,20 @@ ICON_DIR="$XDG_DATA_HOME/icons/hicolor/scalable/apps"
 
 MIME_TYPES="application/x-compressed-tar;application/x-xz-compressed-tar;application/x-bzip2-compressed-tar;application/x-zstd-compressed-tar;application/x-tar;"
 
-echo "Installazione di TarInstaller..."
+echo "Installing TarInstaller..."
 
 mkdir -p "$BIN_DIR" "$RUNTIME_DIR" "$APPS_DESKTOP_DIR" "$SERVICEMENUS_DIR" "$ICON_DIR"
 
-# Copia del codice sorgente e degli asset nella home (indipendente dal disco esterno)
+# Copy runtime package and icon into user home (independent from external drives)
 rm -rf "$RUNTIME_DIR/tar_installer" "$RUNTIME_DIR/assets"
 cp -r "$SCRIPT_DIR/tar_installer" "$RUNTIME_DIR/tar_installer"
-cp -r "$SCRIPT_DIR/assets" "$RUNTIME_DIR/assets"
+mkdir -p "$RUNTIME_DIR/assets"
+cp "$SCRIPT_DIR/assets/tar-installer.svg" "$RUNTIME_DIR/assets/tar-installer.svg"
 
-# Icona
+# Icon
 cp "$SCRIPT_DIR/assets/tar-installer.svg" "$ICON_DIR/tar-installer.svg"
 
-# Wrapper eseguibile in ~/.local/bin/tar-installer
+# Executable wrapper in ~/.local/bin/tar-installer
 cat > "$BIN_DIR/tar-installer" <<EOF
 #!/usr/bin/env bash
 export PYTHONPATH="$RUNTIME_DIR\${PYTHONPATH:+:\$PYTHONPATH}"
@@ -31,7 +32,7 @@ exec python3 -m tar_installer "\$@"
 EOF
 chmod 755 "$BIN_DIR/tar-installer"
 
-# Voce nel menu applicazioni di KDE
+# Desktop application menu entry
 cat > "$APPS_DESKTOP_DIR/tar-installer.desktop" <<EOF
 [Desktop Entry]
 Version=1.0
@@ -50,7 +51,7 @@ StartupWMClass=tar-installer
 EOF
 chmod 755 "$APPS_DESKTOP_DIR/tar-installer.desktop"
 
-# Menu contestuale tasto destro in Dolphin (KDE Plasma 6 / KF6)
+# Dolphin right-click Service Menu (KDE Plasma 6 / KF6)
 cat > "$SERVICEMENUS_DIR/tar-installer.desktop" <<EOF
 [Desktop Entry]
 Type=Service
@@ -66,7 +67,7 @@ Exec=$BIN_DIR/tar-installer %f
 EOF
 chmod 755 "$SERVICEMENUS_DIR/tar-installer.desktop"
 
-# Aggiorna cache desktop e KDE
+# Refresh desktop and KDE caches
 command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database "$APPS_DESKTOP_DIR" || true
 if command -v gtk-update-icon-cache >/dev/null 2>&1 && [[ -f "$XDG_DATA_HOME/icons/hicolor/index.theme" ]]; then
     gtk-update-icon-cache -f -t "$XDG_DATA_HOME/icons/hicolor" || true
@@ -74,8 +75,8 @@ fi
 command -v kbuildsycoca6 >/dev/null 2>&1 && kbuildsycoca6 >/dev/null 2>&1 || true
 
 echo ""
-echo "TarInstaller installato con successo!"
-echo "  Comando:       $BIN_DIR/tar-installer"
-echo "  Menu KDE:      $APPS_DESKTOP_DIR/tar-installer.desktop"
-echo "  Menu Dolphin:  $SERVICEMENUS_DIR/tar-installer.desktop"
-echo "  Icona:         $ICON_DIR/tar-installer.svg"
+echo "TarInstaller installed successfully!"
+echo "  Command:       $BIN_DIR/tar-installer"
+echo "  App menu:      $APPS_DESKTOP_DIR/tar-installer.desktop"
+echo "  Dolphin menu:  $SERVICEMENUS_DIR/tar-installer.desktop"
+echo "  Icon:          $ICON_DIR/tar-installer.svg"

@@ -1,34 +1,37 @@
 # TarInstaller
 
-Installer grafico (PyQt6) e da terminale per archivi `.tar.gz`, `.tgz`, `.tar.xz`, `.tar.bz2`, `.tar.zst` e `.tar` su Linux, con integrazione nativa per **KDE Plasma** e **Dolphin**.
+*English | [Italiano](README.it.md)*
 
-## Screenshot
+A native **PyQt6** graphical and CLI installer & uninstaller for `.tar.gz`, `.tgz`, `.tar.xz`, `.tar.bz2`, `.tar.zst`, and `.tar` archives on Linux, with **KDE Plasma / Dolphin** integration and automatic **ELF CPU architecture verification**.
 
-### Installazione di un archivio compatibile (`x86_64`)
-![Schermata principale di TarInstaller con archivio compatibile](assets/screenshots/install-compatible.png)
+## Screenshots
 
-### Rilevamento automatico di architettura incompatibile (`ARM64` su `x86_64`) e script `install.sh`
-![Avviso architettura incompatibile e rilevamento install.sh](assets/screenshots/install-arch-warning.png)
+### Installing a compatible archive (`x86_64`)
+![TarInstaller main screen with compatible x86_64 archive](assets/screenshots/install-compatible.png)
 
-### Gestione e disinstallazione delle app installate
-![Scheda App installate con avvio, cartella e disinstallazione](assets/screenshots/installed-apps.png)
+### Automatic incompatible architecture warning (`ARM64` on `x86_64`) & `install.sh` detection
+![Incompatible architecture warning banner and install.sh detection](assets/screenshots/install-arch-warning.png)
 
-## Funzionalità principali
+### Managing and uninstalling installed apps
+![Installed Apps tab with launch, folder access, and full uninstall](assets/screenshots/installed-apps.png)
 
-- **Controllo automatico architettura CPU**: analizza gli header ELF dei binari dentro l'archivio in un unico passaggio streaming (senza estrarlo) e segnala immediatamente incompatibilità (es. archivi `ARM64 / aarch64` su PC `x86_64`).
-- **Rilevamento intelligente**: individua nome, versione, eseguibile principale, file `.desktop`, icone (SVG/PNG), eventuali script `install.sh`, `README` e archivi di codice sorgente.
-- **Installazione pulita, isolata e sicura**: estrae in `~/.local/share/tar-installer/apps/<id>/` con protezione contro path traversal (`../`), symlink escape e bit setuid/setgid; crea la voce nel menu applicazioni, il comando in `~/.local/bin` e (opzionalmente) il collegamento sulla Scrivania.
-- **Controllo dipendenze `ldd`**: segnala eventuali librerie condivise `.so` mancanti al termine dell'installazione.
-- **Disinstallazione completa**: la scheda **App installate** permette di avviare l'app, aprire la cartella o rimuovere ogni singolo file creato con un clic.
-- **Integrazione Dolphin (KDE Plasma 6)**: clic destro su qualsiasi `.tar.gz` / `.tar.*` → **Installa archivio con TarInstaller**.
+## Features
 
-## Requisiti
+- **Automatic CPU architecture check**: inspects ELF binary headers inside the archive in a single streaming pass (without extracting it) and warns immediately about mismatches (e.g., an `ARM64 / aarch64` archive on an `x86_64` machine).
+- **Smart archive detection**: automatically finds the application name, version, main executable, `.desktop` metadata, SVG/PNG icons, bundled `install.sh` scripts, `README` files, and source-code archives.
+- **Clean, isolated, safe installation**: extracts to `~/.local/share/tar-installer/apps/<id>/` with path traversal (`../`), symlink escape, and setuid/setgid protection; creates the desktop menu entry, `~/.local/bin` command symlink, and optional Desktop shortcut.
+- **Dependency check (`ldd`)**: reports any missing shared `.so` libraries after installation.
+- **One-click full uninstall**: the **Installed Apps** tab lets you launch apps, open their install directory, or cleanly remove every file created during installation.
+- **Dolphin right-click integration (KDE Plasma 6)**: right-click any `.tar.gz` / `.tar.*` archive → **Install Archive with TarInstaller**.
+- **Bilingual UI (EN / IT)**: defaults to English, auto-detects system locale, and includes a live `EN / IT` switcher in the GUI and `--lang` flag in the CLI.
 
-- Linux con **Python 3.12+** (Python 3.14+ per `.tar.zst` nativo in `tarfile`)
-- **PyQt6** (`python-pyqt6` su Arch / CachyOS)
-- KDE Plasma / Dolphin (opzionale, per il menu contestuale tasto destro)
+## Requirements
 
-## Installazione
+- Linux with **Python 3.12+** (Python 3.14+ for native `.tar.zst` support in `tarfile`)
+- **PyQt6** (e.g., `python-pyqt6` on Arch / CachyOS, `python3-pyqt6` on Debian / Ubuntu)
+- KDE Plasma / Dolphin (optional, for the right-click context menu)
+
+## Installation
 
 ```bash
 git clone https://github.com/RidiConClaudio/tar-installer.git
@@ -36,32 +39,33 @@ cd tar-installer
 bash setup.sh
 ```
 
-## Uso rapido
+## Quick Usage
 
-- **Da Dolphin**: clic destro su un archivio `.tar.gz` → **Installa archivio con TarInstaller**.
-- **Dal menu KDE**: apri **TarInstaller** e trascina un archivio nella finestra.
-- **Da terminale**:
+- **From Dolphin**: right-click any `.tar.gz` / `.tar.*` archive → **Install Archive with TarInstaller**.
+- **From the application menu**: open **TarInstaller** and drag & drop an archive into the window.
+- **From the terminal**:
   ```bash
-  tar-installer                           # apre la GUI
-  tar-installer /percorso/app.tar.gz      # apre la GUI con l'archivio già analizzato
-  tar-installer --inspect app.tar.gz      # analizza l'archivio da CLI
-  tar-installer --install app.tar.gz      # installa da CLI
-  tar-installer --list                    # elenca le app installate
-  tar-installer --uninstall <app-id>      # disinstalla completamente un'app
+  tar-installer                           # open the GUI
+  tar-installer /path/to/app.tar.gz       # open the GUI with the archive pre-analyzed
+  tar-installer --inspect app.tar.gz      # inspect an archive from the CLI
+  tar-installer --install app.tar.gz      # install directly from the CLI
+  tar-installer --list                    # list installed apps
+  tar-installer --uninstall <app-id>      # completely uninstall an app
+  tar-installer --lang en                 # force language (en or it)
   ```
 
-## Test
+## Running Tests
 
 ```bash
 python3 -m unittest discover -s tests -v
 ```
 
-## Rimozione di TarInstaller
+## Uninstalling TarInstaller
 
 ```bash
 bash uninstall-self.sh
 ```
 
-## Licenza
+## License
 
-Distribuito sotto licenza [MIT](LICENSE).
+Distributed under the [MIT License](LICENSE).
